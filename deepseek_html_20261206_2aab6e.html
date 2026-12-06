@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Zombie Corridors FPS</title>
+<style>
+  body { margin:0; overflow:hidden; background:#000; font-family:monospace; color:#eee; touch-action:none; user-select:none; }
+  #score { position:absolute; top:20px; right:20px; color:#ffaa00; font-size:32px; font-weight:bold; text-shadow:0 0 15px #ffaa00; z-index:100; pointer-events:none; }
+  #health { position:absolute; bottom:40px; left:40px; color:#ff3333; font-size:28px; text-shadow:0 0 10px #f00; z-index:100; pointer-events:none; }
+  #ammo { position:absolute; bottom:40px; right:40px; color:#ffdd55; font-size:28px; text-shadow:0 0 10px #ffaa00; z-index:100; pointer-events:none; text-align:right; }
+  #ammo .reloading { color:#ff8800; font-size:16px; display:none; }
+  #info { position:absolute; top:20px; left:20px; color:#0f0; font-size:16px; text-shadow:0 0 10px #0f0; z-index:100; pointer-events:none; }
+  #wave-box { position:absolute; top:20px; left:50%; transform:translateX(-50%); color:#0ff; font-size:22px; text-shadow:0 0 10px #0ff; z-index:100; pointer-events:none; text-align:center; }
+  #wave-box .timer { font-size:16px; color:#aaa; margin-top:4px; }
+  #crosshair { position:absolute; top:50%; left:50%; width:20px; height:20px; transform:translate(-50%,-50%); z-index:200; pointer-events:none; transition:transform 0.08s, filter 0.08s; }
+  #crosshair::before, #crosshair::after { content:''; position:absolute; background:#0f0; box-shadow:0 0 8px #0f0; }
+  #crosshair::before { width:2px; height:14px; top:3px; left:9px; }
+  #crosshair::after { width:14px; height:2px; top:9px; left:3px; }
+  #controls { position:absolute; bottom:20px; right:20px; color:#888; font-size:13px; z-index:100; pointer-events:none; }
+  #gameover { position:absolute; top:30%; left:50%; transform:translate(-50%,-50%); color:#f00; font-size:64px; font-weight:bold; text-shadow:0 0 30px #f00; z-index:500; display:none; white-space:nowrap; pointer-events:none; }
+  #restart-btn { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:15px 40px; background:#111; color:#0f0; border:3px solid #0f0; font-size:22px; font-family:monospace; cursor:pointer; z-index:600; display:none; border-radius:8px; }
+  #restart-btn:hover { background:#0f0; color:#000; }
+  #error { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:#f55; font-size:18px; z-index:9999; display:none; background:#220000; padding:20px; border:2px solid #f00; max-width:80%; white-space:pre-wrap; }
+  #flash { position:absolute; inset:0; background:radial-gradient(circle, rgba(255,220,120,0.6) 0%, rgba(255,150,0,0) 60%); opacity:0; pointer-events:none; z-index:150; transition:opacity 0.05s; }
+  #dmg-vignette { position:absolute; inset:0; box-shadow:inset 0 0 120px rgba(255,0,0,0.7); opacity:0; pointer-events:none; z-index:140; transition:opacity 0.15s; }
+  #wave-banner { position:absolute; top:40%; left:50%; transform:translate(-50%,-50%); color:#0ff; font-size:48px; font-weight:bold; text-shadow:0 0 30px #0ff; z-index:400; opacity:0; pointer-events:none; transition:opacity 0.3s; text-align:center; }
+
+  #menu { position:absolute; inset:0; background:rgba(0,0,0,0.92); z-index:1000; display:none; flex-direction:column; align-items:center; justify-content:flex-start; padding:30px 15px; overflow-y:auto; pointer-events:auto; }
+  #menu.active { display:flex; }
+  #menu h1 { color:#0f0; text-shadow:0 0 20px #0f0; letter-spacing:4px; margin:0 0 10px; font-size:36px; }
+  #menu .wallet { color:#ffaa00; font-size:22px; margin-bottom:20px; text-shadow:0 0 10px #ffaa00; }
+  #menu .section { background:#111; border:2px solid #333; border-radius:10px; padding:16px 20px; margin-bottom:16px; width:min(900px, 95vw); }
+  #menu .section h2 { color:#0ff; margin:0 0 12px; font-size:20px; letter-spacing:2px; }
+  .skins { display:flex; flex-wrap:wrap; gap:12px; }
+  .skin-card { width:110px; padding:10px; background:#1a1a22; border:2px solid #444; border-radius:10px; text-align:center; cursor:pointer; transition:0.15s; }
+  .skin-card:hover { border-color:#0f0; }
+  .skin-card.selected { border-color:#0f0; box-shadow:0 0 14px #0f0; }
+  .skin-card.locked { opacity:0.55; cursor:not-allowed; }
+  .skin-card .preview { width:56px; height:56px; margin:0 auto 8px; border-radius:8px; box-shadow:0 0 12px rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; font-size:28px; }
+  .skin-card .name { font-size:13px; color:#ddd; }
+  .skin-card .price { font-size:12px; color:#ffaa00; margin-top:4px; }
+  .maps { display:flex; flex-wrap:wrap; gap:12px; }
+  .map-card { width:160px; padding:12px; background:#1a1a22; border:2px solid #444; border-radius:10px; text-align:center; cursor:pointer; transition:0.15s; }
+  .map-card:hover { border-color:#0f0; }
+  .map-card.selected { border-color:#0f0; box-shadow:0 0 14px #0f0; }
+  .map-card.locked { opacity:0.55; cursor:not-allowed; }
+  .map-card .name { font-size:14px; color:#ddd; margin-bottom:6px; }
+  .map-card .status { font-size:12px; color:#ffaa00; }
+  .ctrl-card { width:160px; padding:14px; background:#1a1a22; border:2px solid #444; border-radius:10px; text-align:center; cursor:pointer; transition:0.15s; }
+  .ctrl-card:hover { border-color:#0f0; }
+  .ctrl-card.selected { border-color:#0f0; box-shadow:0 0 14px #0f0; }
+  .ctrl-card .icon { font-size:36px; margin-bottom:6px; }
+  .ctrl-card .name { font-size:15px; color:#ddd; }
+  #menu .btn { padding:12px 40px; background:#111; color:#0f0; border:3px solid #0f0; font-size:20px; font-family:monospace; cursor:pointer; border-radius:8px; letter-spacing:2px; transition:0.15s; }
+  #menu .btn:hover { background:#0f0; color:#000; }
+  #menu .hint { color:#666; font-size:13px; margin-top:10px; text-align:center; }
+
+  /* ===== ТАЧ-УПРАВЛЕНИЕ ===== */
+  #touch-controls { position:absolute; inset:0; z-index:300; display:none; pointer-events:none; }
+  #touch-controls.active { display:block; }
+  .touch-joystick {
+    position:absolute; width:130px; height:130px; border-radius:50%;
+    background:rgba(255,255,255,0.08); border:2px solid rgba(0,255,0,0.4);
+    pointer-events:auto; touch-action:none;
+  }
+  .touch-joystick .knob {
+    position:absolute; width:60px; height:60px; border-radius:50%;
+    background:rgba(0,255,0,0.35); border:2px solid #0f0;
+    top:35px; left:35px; pointer-events:none;
+  }
+  #joystick-left { bottom:30px; left:30px; }
+  #joystick-right { bottom:30px; right:30px; }
+  .touch-btn {
+    position:absolute; border-radius:50%; background:rgba(255,255,255,0.1);
+    border:2px solid rgba(255,255,255,0.5); color:#fff; font-size:14px;
+    font-family:monospace; font-weight:bold; pointer-events:auto;
+    display:flex; align-items:center; justify-content:center;
+    touch-action:none; user-select:none;
+  }
+  #btn-shoot { width:90px; height:90px; right:180px; bottom:40px; background:rgba(255,50,50,0.35); border-color:#f55; font-size:16px; }
+  #btn-reload { width:70px; height:70px; right:180px; bottom:145px; font-size:12px; }
+  #btn-menu-touch { width:56px; height:56px; top:20px; left:50%; transform:translateX(-50%); font-size:12px; }
+  .touch-btn:active { background:rgba(0,255,0,0.4); }
+
+  @media (max-width: 700px) {
+    #info { font-size:12px; }
+    #score { font-size:22px; top:14px; right:14px; }
+    #health { font-size:20px; bottom:200px; left:14px; }
+    #ammo { font-size:20px; bottom:200px; right:14px; }
+    #wave-box { font-size:16px; }
+    #wave-box .timer { font-size:12px; }
+    #menu h1 { font-size:26px; }
+  }
+</style>
+</head>
+<body>
+<div id="info">WASD — Move | Mouse — Look | LMB — Shoot | R — Reload | Shift — Sprint | Esc — Menu</div>
+<div id="score">0</div>
+<div id="health">❤️ 100</div>
+<div id="ammo">
+  <div>🔫 <span id="ammo-cur">15</span> / <span id="ammo-max">15</span></div>
+  <div class="reloading" id="reloading-text">ПЕРЕЗАРЯДКА...</div>
+</div>
+<div id="wave-box">
+  <div>Волна <span id="wave-num">1</span> / 5</div>
+  <div class="timer">⏱ <span id="wave-timer">60</span>с | Зомби: <span id="zombie-left">0</span></div>
+</div>
+<div id="crosshair"></div>
+<div id="controls">Click to lock mouse</div>
+<div id="gameover">GAME OVER</div>
+<button id="restart-btn">RESTART</button>
+<div id="error"></div>
+<div id="flash"></div>
+<div id="dmg-vignette"></div>
+<div id="wave-banner"></div>
+
+<!-- ===== ТАЧ-УПРАВЛЕНИЕ ===== -->
+<div id="touch-controls">
+  <div class="touch-joystick" id="joystick-left"><div class="knob" id="knob-left"></div></div>
+  <div class="touch-joystick" id="joystick-right"><div class="knob" id="knob-right"></div></div>
+  <div class="touch-btn" id="btn-shoot">ОГОНЬ</div>
+  <div class="touch-btn" id="btn-reload">R</div>
+  <div class="touch-btn" id="btn-menu-touch">☰</div>
+</div>
+
+<!-- ===== МЕНЮ ===== -->
+<div id="menu">
+  <h1>ZOMBIE CORRIDORS</h1>
+  <div class="wallet">💰 Валюта: <span id="menu-wallet">0</span></div>
+
+  <div class="section"><h2>🎮 Управление</h2>
+    <div class="skins" id="control-list"></div>
+  </div>
+
+  <div class="section"><h2>🔫 Оружие</h2><div class="skins" id="weapons-list"></div></div>
+  <div class="section"><h2>🎨 Скины зомби</h2><div class="skins" id="skins-list"></div></div>
+  <div class="section"><h2>🗺️ Карты</h2><div class="maps" id="maps-list"></div></div>
+  <button class="btn" id="play-btn">▶ ИГРАТЬ</button>
+  <div class="hint">В игре: Esc — открыть это меню. 5 волн по 60 секунд. Победа — продержаться все 5.</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+  const errEl = document.getElementById('error');
+  window.addEventListener('error', e => {
+    errEl.style.display = 'block';
+    errEl.textContent = 'ERROR: ' + e.message + '\n' + (e.filename||'') + ':' + (e.lineno||'');
+  });
+
+  let THREE, GLTFLoader;
+  try {
+    THREE = await import('three');
+    const loaderMod = await import('three/addons/loaders/GLTFLoader.js');
+    GLTFLoader = loaderMod.GLTFLoader;
+  } catch (err) {
+    errEl.style.display = 'block';
+    errEl.textContent = 'Не удалось загрузить Three.js: ' + err.message;
+    throw err;
+  }
+
+  const SOUND_URLS = {
+    shoot:     'https://pomf2.lain.la/f/2gl9blwq.mp3',
+    hit:       'https://pomf2.lain.la/f/aihtmy0u.mp3',
+    hurt:      'https://pomf2.lain.la/f/ln88swec.mp3',
+    zombieDie: null,
+    pickup:    null,
+    reload:    null,
+  };
+  const SOUND_VOLUMES = { shoot:0.25, hit:0.6, hurt:0.6, zombieDie:0.6, pickup:0.7, reload:0.6 };
+
+  const WEAPONS = [
+    {
+      id: 'pistol', name: 'Пистолет', price: 0, modelUrl: null,
+      ammoMax: 15, reloadTime: 4.0, cooldown: 220, automatic: false,
+      scale: 0.8, position: { x: 0.0, y: -0.1, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 },
+      muzzle: { x: -0.15, y: -0.75, z: -0.9 }, handLeft: { x: -0.15, y: -0.55, z: -1.1 },
+      recoilStrength: 0.6,
+    },
+    {
+      id: 'rifle', name: 'Автомат', price: 5000,
+      modelUrl: 'https://raw.githubusercontent.com/asd122231abashka-cloud/-/04ff9dfac65714615e32beba59c3d6b8de3db636/ak-74m%20(1).glb',
+      ammoMax: 30, reloadTime: 2.5, cooldown: 100, automatic: true,
+      scale: 0.3, position: { x: 0.15, y: -0.4, z: -0.85 }, rotation: { x: 0, y: 0, z: 0 },
+      muzzle: { x: 0, y: -0.4, z: -1.1 }, handLeft: { x: -0.15, y: -0.55, z: -1.0 },
+      recoilStrength: 1.4,
+    },
+  ];
+
+  const SAVE_KEY = 'zombie_corridors_save_v1';
+  const START_BONUS_WALLET = 999999;
+
+  const defaultProgress = {
+    wallet: START_BONUS_WALLET,
+    selectedWeapon: 'pistol', unlockedWeapons: ['pistol'],
+    selectedSkin: 'default', unlockedSkins: ['default'],
+    selectedMap: 'classic', unlockedMaps: ['classic'],
+    controlScheme: 'pc',   // 'pc' или 'mobile'
+  };
+  let progress = { ...defaultProgress };
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) { progress = { ...defaultProgress, ...JSON.parse(raw) }; progress.wallet = START_BONUS_WALLET; }
+  } catch (e) {}
+
+  function saveProgress() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (e) {}
+  }
+
+  const SKINS = [
+    { id:'default', name:'Классик',  body:0x557733, head:0x88aa55, arm:0x668844, leg:0x334422, price:0 },
+    { id:'red',     name:'Красный',  body:0x993333, head:0xcc5555, arm:0xaa4444, leg:0x661111, price:500 },
+    { id:'blue',    name:'Синий',    body:0x334477, head:0x5566aa, arm:0x4455aa, leg:0x112244, price:500 },
+    { id:'purple',  name:'Фиолет',   body:0x663399, head:0x9966cc, arm:0x8844aa, leg:0x332255, price:1000 },
+    { id:'gold',    name:'Золотой',  body:0xaa8822, head:0xffcc33, arm:0xccaa33, leg:0x665511, price:2000 },
+  ];
+
+  const MAPS = [
+    { id:'classic', name:'Классический лабиринт', price:0 },
+    { id:'hangar',  name:'Большой ангар',          price:10000 },
+  ];
+
+  const CONTROLS = [
+    { id: 'pc', name: 'ПК', icon: '🖥️' },
+    { id: 'mobile', name: 'Телефон', icon: '📱' },
+  ];
+
+  let activeMapId = progress.selectedMap || 'classic';
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0b0f);
+  scene.fog = new THREE.Fog(0x0b0b0f, 8, 70);
+
+  const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 300);
+  camera.position.set(0, 1.7, 4);
+  camera.rotation.order = 'YXZ';
+  scene.add(camera);
+
+  const renderer = new THREE.WebGLRenderer({ antialias:true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.domElement.tabIndex = 0;
+  document.body.appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0x40404a, 0.9));
+  const dirLight = new THREE.DirectionalLight(0xffeedd, 0.8);
+  dirLight.position.set(20, 35, 10);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(2048, 2048);
+  dirLight.shadow.camera.left = -50; dirLight.shadow.camera.right = 50;
+  dirLight.shadow.camera.top = 50;   dirLight.shadow.camera.bottom = -50;
+  dirLight.shadow.camera.far = 100;
+  dirLight.shadow.bias = -0.0005;
+  scene.add(dirLight);
+  scene.add(new THREE.HemisphereLight(0x8899aa, 0x222222, 0.4));
+
+  const MAP_CLASSIC = [
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
+    [1,0,1,0,1,0,1,1,1,0,1,0,1,0,1,1,1,1,1,0,1],
+    [1,0,1,0,0,0,1,0,1,0,1,0,0,0,1,0,0,0,1,0,1],
+    [1,0,1,1,1,1,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1],
+    [1,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,1,0,0,0,1],
+    [1,1,1,0,1,1,1,1,1,1,1,1,1,0,1,0,1,1,1,1,1],
+    [1,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+    [1,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,1],
+    [1,0,1,0,1,1,1,0,1,1,1,1,1,0,1,1,1,0,1,0,1],
+    [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,1],
+    [1,1,1,0,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+    [1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,0,1],
+    [1,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,1],
+    [1,0,1,0,1,1,1,1,1,0,1,1,1,1,1,1,1,0,1,0,1],
+    [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,0,1,0,1,1,1,1,1,0,1,1,1,1,1,1,1,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  ];
+
+  const MAP_HANGAR = (() => {
+    const W = 31, H = 31;
+    const arr = [];
+    for (let y = 0; y < H; y++) {
+      const row = [];
+      for (let x = 0; x < W; x++) {
+        if (x === 0 || y === 0 || x === W-1 || y === H-1) { row.push(1); continue; }
+        row.push(0);
+      }
+      arr.push(row);
+    }
+    const clusters = [
+      [4,4,2,2], [8,3,3,2], [14,5,2,2], [20,4,2,2], [25,5,2,2],
+      [4,10,2,3], [10,11,3,2], [16,9,2,2], [22,10,2,2], [27,12,2,2],
+      [3,17,2,2], [8,18,2,2], [13,16,2,2], [18,17,2,2], [24,16,2,2], [28,18,2,2],
+      [4,23,3,2], [11,24,2,2], [16,22,2,2], [21,24,2,2], [26,23,2,2],
+      [14,14,2,2], [16,14,2,2],
+    ];
+    for (const [cx, cy, cw, ch] of clusters) {
+      for (let y = cy; y < cy + ch; y++) {
+        for (let x = cx; x < cx + cw; x++) {
+          if (y > 0 && y < H-1 && x > 0 && x < W-1) arr[y][x] = 1;
+        }
+      }
+    }
+    return arr;
+  })();
+
+  function getActiveMap() { return activeMapId === 'hangar' ? MAP_HANGAR : MAP_CLASSIC; }
+
+  let MAP = getActiveMap();
+  let TILE = 2.5;
+  let MAP_W = MAP[0].length;
+  let MAP_H = MAP.length;
+  let HALF_W = MAP_W/2, HALF_H = MAP_H/2;
+
+  let mapGroup = new THREE.Group();
+  scene.add(mapGroup);
+  let upperGroup = new THREE.Group();
+  scene.add(upperGroup);
+
+  function buildMap() {
+    while (mapGroup.children.length) {
+      const c = mapGroup.children.pop();
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) c.material.dispose();
+    }
+    while (upperGroup.children.length) {
+      const c = upperGroup.children.pop();
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) c.material.dispose();
+    }
+
+    MAP = getActiveMap();
+    MAP_W = MAP[0].length;
+    MAP_H = MAP.length;
+    HALF_W = MAP_W/2;
+    HALF_H = MAP_H/2;
+
+    const isHangar = activeMapId === 'hangar';
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: isHangar ? 0x5a5c60 : 0x4a4c52, roughness: 0.85, metalness: 0.15 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: isHangar ? 0x35373a : 0x2a2c30, roughness: 0.92, metalness: 0.05 });
+    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x222428, roughness: 1.0, metalness: 0.0 });
+    const crateWood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.95, metalness: 0.05 });
+    const crateMetal = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.6, metalness: 0.5 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x50545a, roughness: 0.7, metalness: 0.3 });
+
+    const wallGeo = new THREE.BoxGeometry(TILE, TILE, TILE);
+    const floorGeo = new THREE.PlaneGeometry(TILE, TILE);
+    const ceilingHeight = isHangar ? TILE * 3 : TILE * 2;
+
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const wx = (x - HALF_W + 0.5) * TILE;
+        const wz = (y - HALF_H + 0.5) * TILE;
+        const cell = MAP[y][x];
+        if (cell === 1) {
+          const isPerimeter = (x === 0 || y === 0 || x === MAP_W-1 || y === MAP_H-1);
+          let mat = wallMat;
+          if (isHangar && !isPerimeter) mat = Math.random() < 0.55 ? crateWood : crateMetal;
+          const wall = new THREE.Mesh(wallGeo, mat);
+          wall.position.set(wx, TILE/2, wz);
+          wall.castShadow = true; wall.receiveShadow = true;
+          mapGroup.add(wall);
+        } else {
+          const floor = new THREE.Mesh(floorGeo, floorMat);
+          floor.rotation.x = -Math.PI/2;
+          floor.position.set(wx, 0, wz);
+          floor.receiveShadow = true;
+          mapGroup.add(floor);
+          const ceil = new THREE.Mesh(floorGeo, ceilingMat);
+          ceil.rotation.x = Math.PI/2;
+          ceil.position.set(wx, ceilingHeight, wz);
+          ceil.receiveShadow = true;
+          mapGroup.add(ceil);
+        }
+      }
+    }
+
+    if (isHangar) {
+      const columnPositions = [[8,8], [22,8], [8,22], [22,22], [15,15]];
+      for (const [cx, cy] of columnPositions) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, ceilingHeight, 12), pillarMat);
+        col.position.set((cx - HALF_W + 0.5) * TILE, ceilingHeight/2, (cy - HALF_H + 0.5) * TILE);
+        col.castShadow = true; col.receiveShadow = true;
+        upperGroup.add(col);
+      }
+    }
+
+    const lampGeo = new THREE.SphereGeometry(0.15, 8, 8);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffcc88 });
+    const lampCount = isHangar ? 40 : 25;
+    for (let i = 0; i < lampCount; i++) {
+      const x = Math.floor(Math.random() * MAP_W);
+      const y = Math.floor(Math.random() * MAP_H);
+      if (MAP[y][x] === 0) {
+        const l = new THREE.Mesh(lampGeo, lampMat);
+        l.position.set((x - HALF_W + 0.5) * TILE, ceilingHeight - 0.3, (y - HALF_H + 0.5) * TILE);
+        upperGroup.add(l);
+        const pl = new THREE.PointLight(0xffcc88, 0.35, TILE * 3);
+        pl.position.copy(l.position);
+        upperGroup.add(pl);
+      }
+    }
+  }
+
+  function isWall(wx, wz) {
+    const cx = Math.floor(wx / TILE + HALF_W);
+    const cy = Math.floor(wz / TILE + HALF_H);
+    if (cx < 0 || cy < 0 || cx >= MAP_W || cy >= MAP_H) return true;
+    return MAP[cy][cx] === 1;
+  }
+  const PLAYER_RADIUS = 0.35;
+  function canMoveTo(wx, wz) {
+    const r = PLAYER_RADIUS;
+    return !isWall(wx - r, wz - r) && !isWall(wx + r, wz - r) &&
+           !isWall(wx - r, wz + r) && !isWall(wx + r, wz + r) &&
+           !isWall(wx, wz);
+  }
+
+  // ================== ОРУЖИЕ ==================
+  const weaponGroup = new THREE.Group();
+  camera.add(weaponGroup);
+  const gunRestPos = new THREE.Vector3(0.22, -0.22, -0.45);
+  const gunRestRot = new THREE.Euler(0, 0.05, 0);
+  weaponGroup.position.copy(gunRestPos);
+  weaponGroup.rotation.copy(gunRestRot);
+
+  const muzzleFlash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 6, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffcc00 })
+  );
+  muzzleFlash.position.set(-0.15, -0.75, -0.9);
+  muzzleFlash.visible = false;
+  weaponGroup.add(muzzleFlash);
+
+  const handGroup = new THREE.Group();
+  {
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xcc9966, roughness: 0.8 });
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.18), skinMat);
+    hand.castShadow = true;
+    handGroup.add(hand);
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.08), skinMat);
+    thumb.position.set(0, 0.08, 0.02);
+    thumb.rotation.x = -0.4;
+    handGroup.add(thumb);
+  }
+  handGroup.position.set(0.2, -0.52, -0.7);
+  handGroup.rotation.set(0.1, 0.2, 0.05);
+  weaponGroup.add(handGroup);
+
+  const handLeftGroup = new THREE.Group();
+  {
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xcc9966, roughness: 0.8 });
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.18), skinMat);
+    hand.castShadow = true;
+    handLeftGroup.add(hand);
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.08), skinMat);
+    thumb.position.set(0, 0.08, 0.02);
+    thumb.rotation.x = -0.4;
+    handLeftGroup.add(thumb);
+  }
+  handLeftGroup.position.set(-0.15, -0.55, -1.1);
+  handLeftGroup.rotation.set(0.1, -0.15, -0.05);
+  weaponGroup.add(handLeftGroup);
+
+  let weaponModelGroup = new THREE.Group();
+  weaponGroup.add(weaponModelGroup);
+
+  let primitivePistol = null;
+  function buildPrimitivePistol() {
+    const g = new THREE.Group();
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x222226, roughness: 0.4, metalness: 0.8 });
+    const gunMat2 = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.6, metalness: 0.5 });
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0x332211, roughness: 0.9 });
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.55), gunMat);
+    barrel.position.set(0, -0.08, -0.35); g.add(barrel);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.3), gunMat2);
+    body.position.set(0, -0.12, -0.05); g.add(body);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.12), gunMat2);
+    mag.position.set(0, -0.25, -0.02); g.add(mag);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.1), gripMat);
+    grip.position.set(0, -0.24, 0.12); grip.rotation.x = -0.3; g.add(grip);
+    g.scale.setScalar(0.8);
+    g.position.set(0.0, -0.1, -0.1);
+    return g;
+  }
+
+  function loadWeaponModel(weaponCfg) {
+    while (weaponModelGroup.children.length) {
+      const c = weaponModelGroup.children.pop();
+      c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    if (!weaponCfg.modelUrl) {
+      primitivePistol = buildPrimitivePistol();
+      weaponModelGroup.add(primitivePistol);
+      return;
+    }
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      weaponCfg.modelUrl,
+      (gltf) => {
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        model.position.sub(center);
+        model.scale.setScalar(weaponCfg.scale);
+        model.position.x += weaponCfg.position.x;
+        model.position.y += weaponCfg.position.y;
+        model.position.z += weaponCfg.position.z;
+        model.rotation.set(weaponCfg.rotation.x, weaponCfg.rotation.y, weaponCfg.rotation.z);
+        model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        weaponModelGroup.add(model);
+        console.log('✅ Модель оружия загружена:', weaponCfg.id);
+      },
+      undefined,
+      (err) => {
+        console.warn('⚠️ Не удалось загрузить модель:', weaponCfg.id, err);
+        primitivePistol = buildPrimitivePistol();
+        weaponModelGroup.add(primitivePistol);
+      }
+    );
+  }
+
+  let recoil = 0;
+  let currentRecoilStrength = 1.0;
+
+  let audioCtx = null;
+  const audioEls = {};
+
+  function initAudio() {
+    if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
+    for (const key in SOUND_URLS) {
+      const url = SOUND_URLS[key];
+      if (url && !audioEls[key]) {
+        const el = new Audio(url);
+        el.preload = 'auto';
+        el.volume = SOUND_VOLUMES[key] ?? 0.6;
+        audioEls[key] = el;
+      }
+    }
+  }
+
+  function synthShoot() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const bufferSize = 2048;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.setValueAtTime(0.3, t);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1500, t);
+    filter.frequency.exponentialRampToValueAtTime(200, t + 0.1);
+    noise.connect(filter).connect(noiseGain).connect(audioCtx.destination);
+    noise.start(t); noise.stop(t + 0.15);
+    const osc = audioCtx.createOscillator();
+    const oscGain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(120, t);
+    osc.frequency.exponentialRampToValueAtTime(40, t + 0.15);
+    oscGain.gain.setValueAtTime(0.4, t);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    osc.connect(oscGain).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.18);
+  }
+  function synthHit() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(200, t);
+    osc.frequency.exponentialRampToValueAtTime(80, t + 0.08);
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.11);
+  }
+  function synthZombieDie() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(30, t + 0.4);
+    g.gain.setValueAtTime(0.25, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.42);
+  }
+  function synthHurt() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(80, t);
+    osc.frequency.exponentialRampToValueAtTime(50, t + 0.2);
+    g.gain.setValueAtTime(0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.22);
+  }
+  function synthPickup() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(600, t);
+    osc.frequency.exponentialRampToValueAtTime(1200, t + 0.15);
+    g.gain.setValueAtTime(0.25, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.22);
+  }
+  function synthReload() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(300, t);
+    osc.frequency.linearRampToValueAtTime(150, t + 0.15);
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.22);
+  }
+
+  function playSound(key, fallbackFn) {
+    const el = audioEls[key];
+    if (el) {
+      el.currentTime = 0;
+      const p = el.play();
+      if (p) p.catch(err => {
+        console.warn(`[sound:${key}] play() failed:`, err.name, err.message);
+        if (fallbackFn) fallbackFn();
+      });
+      return;
+    }
+    if (fallbackFn) fallbackFn();
+  }
+
+  // ================== ВВОД ==================
+  const keys = {};
+  let yaw = 0, pitch = 0;
+  const PITCH_LIMIT = Math.PI / 2.2;
+  let mouseDownLMB = false;
+
+  // ===== ПК =====
+  document.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+    if (e.code === 'Escape') toggleMenu();
+    if (e.code === 'KeyR' && !menuOpen && !state.gameOver) manualReload();
+  });
+  document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  document.addEventListener('mousemove', e => {
+    if (progress.controlScheme !== 'pc') return;
+    if (!state.mouseLocked || state.gameOver || menuOpen) return;
+    yaw -= e.movementX * 0.002;
+    pitch -= e.movementY * 0.002;
+    pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch));
+  });
+
+  const canvas = renderer.domElement;
+  canvas.addEventListener('click', () => {
+    if (progress.controlScheme !== 'pc') return;
+    if (state.gameOver || menuOpen) return;
+    initAudio();
+    canvas.focus();
+    if (!state.mouseLocked) canvas.requestPointerLock();
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    if (progress.controlScheme !== 'pc') return;
+    state.mouseLocked = document.pointerLockElement === canvas;
+    const el = document.getElementById('controls');
+    el.textContent = state.mouseLocked ? 'Mouse locked' : 'Click to lock mouse';
+    el.style.color = state.mouseLocked ? '#0f0' : '#888';
+  });
+
+  document.addEventListener('mousedown', e => {
+    if (progress.controlScheme !== 'pc') return;
+    if (e.button !== 0) return;
+    if (!state.mouseLocked || state.gameOver || menuOpen) return;
+    mouseDownLMB = true;
+    shoot();
+  });
+  document.addEventListener('mouseup', e => {
+    if (progress.controlScheme !== 'pc') return;
+    if (e.button === 0) mouseDownLMB = false;
+  });
+
+  // ===== ТЕЛЕФОН =====
+  const touch = {
+    leftActive: false, leftStartX: 0, leftStartY: 0, leftDX: 0, leftDY: 0,
+    rightActive: false, rightStartX: 0, rightStartY: 0, rightDX: 0, rightDY: 0,
+  };
+
+  const joyLeft = document.getElementById('joystick-left');
+  const joyRight = document.getElementById('joystick-right');
+  const knobLeft = document.getElementById('knob-left');
+  const knobRight = document.getElementById('knob-right');
+
+  const JOY_RADIUS = 65;  // радиус джойстика
+  const KNOB_RADIUS = 30; // половина размера кноба
+
+  function setupJoystick(el, knob, side) {
+    el.addEventListener('touchstart', e => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      if (side === 'left') {
+        touch.leftActive = true;
+        touch.leftStartX = t.clientX;
+        touch.leftStartY = t.clientY;
+        touch.leftDX = 0; touch.leftDY = 0;
+      } else {
+        touch.rightActive = true;
+        touch.rightStartX = t.clientX;
+        touch.rightStartY = t.clientY;
+        touch.rightDX = 0; touch.rightDY = 0;
+      }
+    }, { passive: false });
+
+    el.addEventListener('touchmove', e => {
+      e.preventDefault();
+      const t = Array.from(e.changedTouches).find(tt =>
+        (side === 'left' && touch.leftActive) || (side === 'right' && touch.rightActive)
+      );
+      if (!t) return;
+      let dx, dy;
+      if (side === 'left') {
+        dx = t.clientX - touch.leftStartX;
+        dy = t.clientY - touch.leftStartY;
+        touch.leftDX = dx; touch.leftDY = dy;
+      } else {
+        dx = t.clientX - touch.rightStartX;
+        dy = t.clientY - touch.rightStartY;
+        touch.rightDX = dx; touch.rightDY = dy;
+      }
+      const len = Math.hypot(dx, dy);
+      const max = JOY_RADIUS - KNOB_RADIUS;
+      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    }, { passive: false });
+
+    el.addEventListener('touchend', e => {
+      e.preventDefault();
+      if (side === 'left') {
+        touch.leftActive = false;
+        touch.leftDX = 0; touch.leftDY = 0;
+      } else {
+        touch.rightActive = false;
+        touch.rightDX = 0; touch.rightDY = 0;
+      }
+      knob.style.transform = 'translate(0, 0)';
+    }, { passive: false });
+
+    el.addEventListener('touchcancel', e => {
+      e.preventDefault();
+      if (side === 'left') { touch.leftActive = false; touch.leftDX = 0; touch.leftDY = 0; }
+      else { touch.rightActive = false; touch.rightDX = 0; touch.rightDY = 0; }
+      knob.style.transform = 'translate(0, 0)';
+    }, { passive: false });
+  }
+
+  setupJoystick(joyLeft, knobLeft, 'left');
+  setupJoystick(joyRight, knobRight, 'right');
+
+  // Кнопка огонь — удержание = автоматическая стрельба
+  let touchShooting = false;
+  const btnShoot = document.getElementById('btn-shoot');
+  btnShoot.addEventListener('touchstart', e => {
+    e.preventDefault();
+    initAudio();
+    touchShooting = true;
+    shoot();
+  }, { passive: false });
+  btnShoot.addEventListener('touchend', e => {
+    e.preventDefault();
+    touchShooting = false;
+  }, { passive: false });
+  btnShoot.addEventListener('touchcancel', e => {
+    e.preventDefault();
+    touchShooting = false;
+  }, { passive: false });
+
+  const btnReload = document.getElementById('btn-reload');
+  btnReload.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (!menuOpen && !state.gameOver) manualReload();
+  }, { passive: false });
+
+  const btnMenuTouch = document.getElementById('btn-menu-touch');
+  btnMenuTouch.addEventListener('touchstart', e => {
+    e.preventDefault();
+    toggleMenu();
+  }, { passive: false });
+
+  // ================== СОСТОЯНИЕ ==================
+  const MAX_WAVES = 5;
+  const WAVE_DURATION_MS = 60000;
+  const ZOMBIES_BASE = 10;
+  const ZOMBIES_STEP = 10;
+
+  const state = {
+    score: 0, health: 100, gameOver: false, mouseLocked: false,
+    zombies: [], lastShot: 0, cooldown: 220, moveSpeed: 0.09,
+    turnSpeed: 0.002, zombiesRemaining: 0, wave: 1,
+    lastHitSound: 0, lastHurtSound: 0, medkits: [],
+    waveStartTime: 0,
+    waveActive: false,
+    allWavesComplete: false,
+    ammo: 15, maxAmmo: 15,
+    reloading: false, reloadStartTime: 0, reloadTime: 4.0,
+  };
+
+  function getCurrentWeapon() {
+    return WEAPONS.find(w => w.id === progress.selectedWeapon) || WEAPONS[0];
+  }
+
+  const ammoCurEl = document.getElementById('ammo-cur');
+  const ammoMaxEl = document.getElementById('ammo-max');
+  const reloadingTextEl = document.getElementById('reloading-text');
+
+  function updateAmmoHUD() {
+    ammoCurEl.textContent = state.ammo;
+    ammoMaxEl.textContent = state.maxAmmo;
+    reloadingTextEl.style.display = state.reloading ? 'block' : 'none';
+  }
+
+  const flashEl = document.getElementById('flash');
+  const dmgVignette = document.getElementById('dmg-vignette');
+  const crosshairEl = document.getElementById('crosshair');
+  const raycaster = new THREE.Raycaster();
+
+  function shoot() {
+    if (state.reloading) return;
+    if (state.ammo <= 0) { startReload(); return; }
+    const now = performance.now();
+    if (now - state.lastShot < state.cooldown) return;
+    state.lastShot = now;
+
+    state.ammo--;
+    updateAmmoHUD();
+
+    recoil = currentRecoilStrength;
+    muzzleFlash.visible = true;
+    setTimeout(() => { muzzleFlash.visible = false; }, 50);
+    flashEl.style.opacity = '1';
+    setTimeout(() => { flashEl.style.opacity = '0'; }, 50);
+    playSound('shoot', synthShoot);
+
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+
+    const allMeshes = [];
+    for (const z of state.zombies) {
+      z.mesh.traverse(o => {
+        if (o.isMesh) { o.userData.zombie = z; allMeshes.push(o); }
+      });
+    }
+
+    const hits = raycaster.intersectObjects(allMeshes, false);
+
+    if (hits.length > 0) {
+      const z = hits[0].object.userData.zombie;
+      if (z) {
+        z.health--;
+        if (performance.now() - state.lastHitSound > 150) {
+          state.lastHitSound = performance.now();
+          playSound('hit', synthHit);
+        }
+        z.mesh.traverse(o => {
+          if (o.isMesh && o.material && o.material.emissive) o.material.emissive.setHex(0xff0000);
+        });
+        setTimeout(() => {
+          if (!z.mesh) return;
+          z.mesh.traverse(o => {
+            if (o.isMesh && o.material && o.material.emissive) o.material.emissive.setHex(0x330000);
+          });
+        }, 80);
+
+        crosshairEl.style.transform = 'translate(-50%,-50%) scale(1.6)';
+        crosshairEl.style.filter = 'brightness(3) hue-rotate(60deg)';
+        setTimeout(() => {
+          crosshairEl.style.transform = 'translate(-50%,-50%) scale(1)';
+          crosshairEl.style.filter = 'none';
+        }, 100);
+
+        if (z.health <= 0) killZombie(z);
+      }
+    }
+
+    if (state.ammo <= 0) startReload();
+  }
+
+  function startReload() {
+    if (state.reloading) return;
+    if (state.ammo === state.maxAmmo) return;
+    state.reloading = true;
+    state.reloadStartTime = performance.now();
+    playSound('reload', synthReload);
+    updateAmmoHUD();
+  }
+
+  function manualReload() {
+    if (state.reloading) return;
+    if (state.ammo === state.maxAmmo) return;
+    startReload();
+  }
+
+  function updateReload() {
+    if (!state.reloading) return;
+    const elapsed = performance.now() - state.reloadStartTime;
+    if (elapsed >= state.reloadTime * 1000) {
+      state.reloading = false;
+      state.reloadStartTime = 0;
+      state.ammo = state.maxAmmo;
+      updateAmmoHUD();
+    }
+  }
+
+  function killZombie(z) {
+    playSound('zombieDie', synthZombieDie);
+    scene.remove(z.mesh);
+    z.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    const idx = state.zombies.indexOf(z);
+    if (idx !== -1) state.zombies.splice(idx, 1);
+    state.score += 10;
+    progress.wallet += 10;
+    saveProgress();
+    document.getElementById('score').textContent = progress.wallet;
+    state.zombiesRemaining = state.zombies.length;
+    document.getElementById('zombie-left').textContent = state.zombiesRemaining;
+  }
+
+  function spawnMedkit() {
+    let tries = 0, wx = 0, wz = 0, ok = false;
+    while (tries++ < 200) {
+      const x = Math.floor(Math.random() * MAP_W);
+      const y = Math.floor(Math.random() * MAP_H);
+      if (MAP[y][x] === 1) continue;
+      wx = (x - HALF_W + 0.5) * TILE;
+      wz = (y - HALF_H + 0.5) * TILE;
+      if (Math.hypot(wx - camera.position.x, wz - camera.position.z) > 4) { ok = true; break; }
+    }
+    if (!ok) return;
+
+    const group = new THREE.Group();
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0xcc2222, emissive: 0x330000, roughness: 0.6 });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.5), boxMat);
+    box.castShadow = true;
+    group.add(box);
+    const crossMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 0.12), crossMat);
+    cross1.position.y = 0.18; group.add(cross1);
+    const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.35), crossMat);
+    cross2.position.y = 0.18; group.add(cross2);
+    const glow = new THREE.PointLight(0xff3333, 0.6, 3);
+    glow.position.y = 0.4; group.add(glow);
+    group.position.set(wx, 0.5, wz);
+    scene.add(group);
+    state.medkits.push({ mesh: group, phase: Math.random() * Math.PI * 2 });
+  }
+
+  function updateMedkits(dt) {
+    for (let i = state.medkits.length - 1; i >= 0; i--) {
+      const m = state.medkits[i];
+      m.phase += dt * 3;
+      m.mesh.rotation.y += dt * 2;
+      m.mesh.position.y = 0.5 + Math.sin(m.phase) * 0.12;
+
+      const dx = camera.position.x - m.mesh.position.x;
+      const dz = camera.position.z - m.mesh.position.z;
+      if (Math.hypot(dx, dz) < 1.2) {
+        state.health = Math.min(100, state.health + 25);
+        document.getElementById('health').textContent = `❤️ ${Math.floor(state.health)}`;
+        playSound('pickup', synthPickup);
+        scene.remove(m.mesh);
+        m.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+        state.medkits.splice(i, 1);
+      }
+    }
+  }
+
+  function getSkin() {
+    return SKINS.find(s => s.id === progress.selectedSkin) || SKINS[0];
+  }
+
+  function createZombieMesh() {
+    const skin = getSkin();
+    const group = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: skin.body, emissive: 0x112200, roughness: 0.9 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, 0.35), bodyMat);
+    body.position.y = 0.85; body.castShadow = true; group.add(body);
+    const headMat = new THREE.MeshStandardMaterial({ color: skin.head, emissive: 0x221100, roughness: 0.9 });
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.35), headMat);
+    head.position.y = 1.55; head.castShadow = true; group.add(head);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+    const eyeGeo = new THREE.SphereGeometry(0.04, 6, 6);
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.08, 1.58, 0.18); group.add(eyeL);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.08, 1.58, 0.18); group.add(eyeR);
+    const armMat = new THREE.MeshStandardMaterial({ color: skin.arm, roughness: 0.9 });
+    const armGeo = new THREE.BoxGeometry(0.15, 0.15, 0.55);
+    const armL = new THREE.Mesh(armGeo, armMat); armL.position.set(-0.32, 1.1, 0.28); armL.castShadow = true; group.add(armL);
+    const armR = new THREE.Mesh(armGeo, armMat); armR.position.set(0.32, 1.1, 0.28); armR.castShadow = true; group.add(armR);
+    const legMat = new THREE.MeshStandardMaterial({ color: skin.leg, roughness: 0.9 });
+    const legGeo = new THREE.BoxGeometry(0.18, 0.5, 0.2);
+    const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.15, 0.25, 0); legL.castShadow = true; group.add(legL);
+    const legR = new THREE.Mesh(legGeo, legMat); legR.position.set(0.15, 0.25, 0); legR.castShadow = true; group.add(legR);
+    return group;
+  }
+
+  function findFreeCell() {
+    let tries = 0;
+    while (tries++ < 400) {
+      const x = Math.floor(Math.random() * MAP_W);
+      const y = Math.floor(Math.random() * MAP_H);
+      if (MAP[y][x] === 1) continue;
+      const wx = (x - HALF_W + 0.5) * TILE;
+      const wz = (y - HALF_H + 0.5) * TILE;
+      const dx = wx - camera.position.x;
+      const dz = wz - camera.position.z;
+      if (Math.hypot(dx, dz) > 6) return { x: wx, z: wz };
+    }
+    return { x: 0, z: 0 };
+  }
+
+  function spawnZombie(speedMultiplier) {
+    const pos = findFreeCell();
+    const mesh = createZombieMesh();
+    mesh.position.set(pos.x, 0, pos.z);
+    scene.add(mesh);
+    const baseSpeed = 0.02 + Math.random() * 0.02;
+    state.zombies.push({
+      mesh, health: 2,
+      speed: baseSpeed * speedMultiplier,
+      bobPhase: Math.random() * Math.PI * 2
+    });
+  }
+
+  const ZOMBIE_CHASE_RADIUS = Infinity;
+
+  function updateZombies(dt) {
+    for (const z of state.zombies) {
+      const p = z.mesh.position;
+      const dx = camera.position.x - p.x;
+      const dz = camera.position.z - p.z;
+      const dist = Math.hypot(dx, dz);
+
+      z.bobPhase += dt * 8;
+      z.mesh.position.y = Math.sin(z.bobPhase) * 0.04;
+
+      if (dist <= ZOMBIE_CHASE_RADIUS && dist > 0.8) {
+        const step = z.speed * (dt * 60);
+        const dirX = dx / dist;
+        const dirZ = dz / dist;
+        let moved = false;
+        const nx = p.x + dirX * step;
+        const nz = p.z + dirZ * step;
+        if (!isWall(nx, nz)) { p.x = nx; p.z = nz; moved = true; }
+        if (!moved && !isWall(nx, p.z)) { p.x = nx; moved = true; }
+        if (!moved && !isWall(p.x, nz)) { p.z = nz; moved = true; }
+        if (!moved) {
+          const perpX = -dirZ * step;
+          const perpZ = dirX * step;
+          if (!isWall(p.x + perpX, p.z + perpZ)) { p.x += perpX; p.z += perpZ; }
+          else if (!isWall(p.x + perpX, p.z)) { p.x += perpX; }
+          else if (!isWall(p.x, p.z + perpZ)) { p.z += perpZ; }
+          else if (!isWall(p.x - perpX, p.z - perpZ)) { p.x -= perpX; p.z -= perpZ; }
+        }
+      }
+
+      z.mesh.lookAt(camera.position.x, p.y, camera.position.z);
+
+      if (dist < 1.1) {
+        state.health -= 0.6;
+        dmgVignette.style.opacity = '1';
+        setTimeout(() => { dmgVignette.style.opacity = '0'; }, 150);
+        if (performance.now() - state.lastHurtSound > 250) {
+          state.lastHurtSound = performance.now();
+          playSound('hurt', synthHurt);
+        }
+        if (state.health <= 0) { state.health = 0; gameOver(); }
+        document.getElementById('health').textContent = `❤️ ${Math.floor(state.health)}`;
+      }
+    }
+  }
+
+  function updatePlayer(dt) {
+    const sprint = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.7 : 1;
+    const speed = state.moveSpeed * sprint * (dt * 60);
+
+    const fwdX = -Math.sin(yaw);
+    const fwdZ = -Math.cos(yaw);
+    const rgtX =  Math.cos(yaw);
+    const rgtZ = -Math.sin(yaw);
+
+    let mx = 0, mz = 0;
+    if (keys['KeyW'] || keys['ArrowUp'])    { mx += fwdX; mz += fwdZ; }
+    if (keys['KeyS'] || keys['ArrowDown'])  { mx -= fwdX; mz -= fwdZ; }
+    if (keys['KeyA'] || keys['ArrowLeft'])  { mx -= rgtX; mz -= rgtZ; }
+    if (keys['KeyD'] || keys['ArrowRight']) { mx += rgtX; mz += rgtZ; }
+
+    // Тач-джойстик левый — движение
+    if (progress.controlScheme === 'mobile' && touch.leftActive) {
+      const dx = touch.leftDX / (JOY_RADIUS - KNOB_RADIUS);
+      const dy = touch.leftDY / (JOY_RADIUS - KNOB_RADIUS);
+      // dy вниз — назад, вверх — вперёд
+      mx += dx * rgtX + (-dy) * fwdX;
+      mz += dx * rgtZ + (-dy) * fwdZ;
+    }
+
+    if (mx !== 0 || mz !== 0) {
+      const len = Math.hypot(mx, mz);
+      mx = (mx / len) * speed;
+      mz = (mz / len) * speed;
+      const nx = camera.position.x + mx;
+      if (canMoveTo(nx, camera.position.z)) camera.position.x = nx;
+      const nz = camera.position.z + mz;
+      if (canMoveTo(camera.position.x, nz)) camera.position.z = nz;
+    }
+    camera.position.y = 1.7;
+
+    // Тач-джойстик правый — обзор
+    if (progress.controlScheme === 'mobile' && touch.rightActive) {
+      const dx = touch.rightDX / (JOY_RADIUS - KNOB_RADIUS);
+      const dy = touch.rightDY / (JOY_RADIUS - KNOB_RADIUS);
+      yaw -= dx * 2.5 * dt;
+      pitch -= dy * 2.5 * dt;
+      pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch));
+    }
+  }
+
+  function updateWeapon(dt) {
+    if (recoil > 0) recoil = Math.max(0, recoil - dt * 8);
+    const moving = (keys['KeyW']||keys['KeyS']||keys['KeyA']||keys['KeyD']) ? 1 : 0;
+    const t = performance.now() * 0.008;
+    const swayX = Math.sin(t) * 0.005 * moving;
+    const swayY = Math.cos(t * 1.3) * 0.004 * moving;
+    const bobY = Math.sin(t * 2) * 0.008 * moving;
+    weaponGroup.position.x = gunRestPos.x + swayX;
+    weaponGroup.position.y = gunRestPos.y + swayY + bobY + recoil * 0.06;
+    weaponGroup.position.z = gunRestPos.z + recoil * 0.06;
+    weaponGroup.rotation.x = gunRestRot.x - recoil * 0.18;
+    weaponGroup.rotation.z = gunRestRot.z + swayX * 2;
+  }
+
+  // ================== ВОЛНЫ ==================
+  const waveBanner = document.getElementById('wave-banner');
+
+  function showWaveBanner(text) {
+    waveBanner.textContent = text;
+    waveBanner.style.opacity = '1';
+    setTimeout(() => { waveBanner.style.opacity = '0'; }, 1800);
+  }
+
+  function getSpeedMultiplier(wave) {
+    if (wave <= 3) return wave;
+    if (wave === 4) return 3 + 0.5;
+    return 4 + 1/3;
+  }
+
+  function startWave(n) {
+    state.wave = n;
+    state.waveStartTime = performance.now();
+    state.waveActive = true;
+    document.getElementById('wave-num').textContent = n;
+    document.getElementById('wave-timer').textContent = Math.ceil(WAVE_DURATION_MS / 1000);
+    document.getElementById('zombie-left').textContent = '0';
+    const speedMultiplier = getSpeedMultiplier(n);
+    const count = ZOMBIES_BASE + (n - 1) * ZOMBIES_STEP;
+    for (let i = 0; i < count; i++) spawnZombie(speedMultiplier);
+    state.zombiesRemaining = state.zombies.length;
+    document.getElementById('zombie-left').textContent = state.zombiesRemaining;
+    spawnMedkit();
+    if (n >= 3) spawnMedkit();
+    if (n >= 5) spawnMedkit();
+    showWaveBanner(`ВОЛНА ${n} / ${MAX_WAVES}`);
+  }
+
+  function nextWave() {
+    if (state.wave >= MAX_WAVES) {
+      state.allWavesComplete = true;
+      state.waveActive = false;
+      showWaveBanner('🏆 ПОБЕДА! Все 5 волн пройдены!');
+      setTimeout(() => { openMenu(); }, 2200);
+      return;
+    }
+    for (const z of state.zombies) {
+      scene.remove(z.mesh);
+      z.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    state.zombies = [];
+    state.zombiesRemaining = 0;
+    startWave(state.wave + 1);
+  }
+
+  function updateWaveTimer() {
+    if (!state.waveActive || state.gameOver || menuOpen) return;
+    const elapsed = performance.now() - state.waveStartTime;
+    const remaining = Math.max(0, WAVE_DURATION_MS - elapsed);
+    document.getElementById('wave-timer').textContent = Math.ceil(remaining / 1000);
+    document.getElementById('zombie-left').textContent = state.zombies.length;
+    if (remaining <= 0) nextWave();
+  }
+
+  // ================== МЕНЮ ==================
+  let menuOpen = true;
+
+  function renderMenu() {
+    document.getElementById('menu-wallet').textContent = progress.wallet;
+
+    // Управление
+    const controlList = document.getElementById('control-list');
+    controlList.innerHTML = '';
+    for (const c of CONTROLS) {
+      const selected = progress.controlScheme === c.id;
+      const card = document.createElement('div');
+      card.className = 'ctrl-card' + (selected ? ' selected' : '');
+      card.innerHTML = `<div class="icon">${c.icon}</div><div class="name">${c.name}</div>`;
+      card.onclick = () => {
+        progress.controlScheme = c.id;
+        saveProgress();
+        applyControlScheme();
+        renderMenu();
+      };
+      controlList.appendChild(card);
+    }
+
+    // Оружие
+    const weaponsList = document.getElementById('weapons-list');
+    weaponsList.innerHTML = '';
+    for (const w of WEAPONS) {
+      const unlocked = progress.unlockedWeapons.includes(w.id);
+      const selected = progress.selectedWeapon === w.id;
+      const card = document.createElement('div');
+      card.className = 'skin-card' + (selected ? ' selected' : '') + (unlocked ? '' : ' locked');
+      card.innerHTML = `
+        <div class="preview" style="background:#333;">${w.id === 'pistol' ? '🔫' : '💥'}</div>
+        <div class="name">${w.name}</div>
+        <div class="price">${unlocked ? (selected ? '✓ выбрано' : 'выбрать') : '🔒 ' + w.price}</div>
+      `;
+      card.onclick = () => {
+        if (unlocked) {
+          progress.selectedWeapon = w.id;
+          saveProgress();
+          applyWeaponConfig();
+          renderMenu();
+        } else if (progress.wallet >= w.price) {
+          if (confirm(`Купить «${w.name}» за ${w.price}?`)) {
+            progress.wallet -= w.price;
+            progress.unlockedWeapons.push(w.id);
+            progress.selectedWeapon = w.id;
+            saveProgress();
+            applyWeaponConfig();
+            renderMenu();
+          }
+        } else { alert('Недостаточно валюты'); }
+      };
+      weaponsList.appendChild(card);
+    }
+
+    // Скины
+    const skinsList = document.getElementById('skins-list');
+    skinsList.innerHTML = '';
+    for (const s of SKINS) {
+      const unlocked = progress.unlockedSkins.includes(s.id);
+      const selected = progress.selectedSkin === s.id;
+      const card = document.createElement('div');
+      card.className = 'skin-card' + (selected ? ' selected' : '') + (unlocked ? '' : ' locked');
+      card.innerHTML = `
+        <div class="preview" style="background:#${s.body.toString(16).padStart(6,'0')}; box-shadow:0 0 14px #${s.head.toString(16).padStart(6,'0')};"></div>
+        <div class="name">${s.name}</div>
+        <div class="price">${unlocked ? (selected ? '✓ выбран' : 'выбрать') : '🔒 ' + s.price}</div>
+      `;
+      card.onclick = () => {
+        if (unlocked) {
+          progress.selectedSkin = s.id;
+          saveProgress();
+          renderMenu();
+        } else if (progress.wallet >= s.price) {
+          if (confirm(`Купить скин «${s.name}» за ${s.price}?`)) {
+            progress.wallet -= s.price;
+            progress.unlockedSkins.push(s.id);
+            progress.selectedSkin = s.id;
+            saveProgress();
+            renderMenu();
+          }
+        } else { alert('Недостаточно валюты'); }
+      };
+      skinsList.appendChild(card);
+    }
+
+    // Карты
+    const mapsList = document.getElementById('maps-list');
+    mapsList.innerHTML = '';
+    for (const m of MAPS) {
+      const unlocked = progress.unlockedMaps.includes(m.id);
+      const selected = activeMapId === m.id;
+      const card = document.createElement('div');
+      card.className = 'map-card' + (selected ? ' selected' : '') + (unlocked ? '' : ' locked');
+      card.innerHTML = `
+        <div class="name">${m.name}</div>
+        <div class="status">${unlocked ? (selected ? '✓ выбрана' : 'выбрать') : '🔒 ' + m.price}</div>
+      `;
+      card.onclick = () => {
+        if (unlocked) {
+          activeMapId = m.id;
+          progress.selectedMap = m.id;
+          saveProgress();
+          renderMenu();
+        } else if (progress.wallet >= m.price) {
+          if (confirm(`Купить карту «${m.name}» за ${m.price}?`)) {
+            progress.wallet -= m.price;
+            progress.unlockedMaps.push(m.id);
+            activeMapId = m.id;
+            progress.selectedMap = m.id;
+            saveProgress();
+            renderMenu();
+          }
+        } else { alert('Недостаточно валюты'); }
+      };
+      mapsList.appendChild(card);
+    }
+  }
+
+  function applyControlScheme() {
+    const touchEl = document.getElementById('touch-controls');
+    const infoEl = document.getElementById('info');
+    const controlsEl = document.getElementById('controls');
+
+    if (progress.controlScheme === 'mobile') {
+      touchEl.classList.add('active');
+      infoEl.textContent = 'Джойстики: левый — движение, правый — обзор | Кнопки: ОГОНЬ, R, ☰';
+      infoEl.style.color = '#0ff';
+      controlsEl.style.display = 'none';
+      if (document.pointerLockElement) document.exitPointerLock();
+      state.mouseLocked = false;
+    } else {
+      touchEl.classList.remove('active');
+      infoEl.textContent = 'WASD — Move | Mouse — Look | LMB — Shoot | R — Reload | Shift — Sprint | Esc — Menu';
+      infoEl.style.color = '#0f0';
+      controlsEl.style.display = 'block';
+      controlsEl.textContent = 'Click to lock mouse';
+      controlsEl.style.color = '#888';
+    }
+  }
+
+  function applyWeaponConfig() {
+    const w = getCurrentWeapon();
+    state.maxAmmo = w.ammoMax;
+    state.ammo = w.ammoMax;
+    state.reloadTime = w.reloadTime;
+    state.cooldown = w.cooldown;
+    state.reloading = false;
+    state.reloadStartTime = 0;
+    currentRecoilStrength = w.recoilStrength || 1.0;
+    updateAmmoHUD();
+    loadWeaponModel(w);
+    muzzleFlash.position.set(w.muzzle.x, w.muzzle.y, w.muzzle.z);
+    handLeftGroup.position.set(w.handLeft.x, w.handLeft.y, w.handLeft.z);
+  }
+
+  function openMenu() {
+    menuOpen = true;
+    document.getElementById('menu').classList.add('active');
+    document.getElementById('gameover').style.display = 'none';
+    document.getElementById('restart-btn').style.display = 'none';
+    if (document.pointerLockElement) document.exitPointerLock();
+    state.mouseLocked = false;
+    renderMenu();
+  }
+
+  function closeMenu() {
+    menuOpen = false;
+    document.getElementById('menu').classList.remove('active');
+  }
+
+  function toggleMenu() {
+    if (menuOpen) closeMenu();
+    else openMenu();
+  }
+
+  document.getElementById('play-btn').addEventListener('click', () => {
+    closeMenu();
+    startGame();
+    if (progress.controlScheme === 'pc') {
+      canvas.focus();
+      canvas.requestPointerLock();
+    }
+  });
+
+  function clearAllZombies() {
+    for (const z of state.zombies) {
+      scene.remove(z.mesh);
+      z.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    state.zombies = [];
+    state.zombiesRemaining = 0;
+  }
+  function clearAllMedkits() {
+    for (const m of state.medkits) {
+      scene.remove(m.mesh);
+      m.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    state.medkits = [];
+  }
+
+  function startGame() {
+    clearAllZombies();
+    clearAllMedkits();
+    state.health = 100;
+    state.gameOver = false;
+    state.allWavesComplete = false;
+    state.lastShot = 0;
+    state.lastHitSound = 0;
+    state.lastHurtSound = 0;
+    document.getElementById('health').textContent = '❤️ 100';
+    document.getElementById('gameover').style.display = 'none';
+    document.getElementById('restart-btn').style.display = 'none';
+    document.getElementById('score').textContent = progress.wallet;
+    applyWeaponConfig();
+    buildMap();
+    const startX = (1 - HALF_W + 0.5) * TILE;
+    const startZ = (1 - HALF_H + 0.5) * TILE;
+    camera.position.set(startX, 1.7, startZ);
+    yaw = 0; pitch = 0;
+    startWave(1);
+  }
+
+  document.getElementById('restart-btn').addEventListener('click', () => {
+    openMenu();
+  });
+
+  function gameOver() {
+    state.gameOver = true;
+    state.waveActive = false;
+    state.reloading = false;
+    document.getElementById('gameover').style.display = 'block';
+    document.getElementById('restart-btn').style.display = 'block';
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  // ================== ЦИКЛ ==================
+  const clock = new THREE.Clock();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    if (!state.gameOver && !menuOpen) {
+      updatePlayer(dt);
+      updateZombies(dt);
+      updateMedkits(dt);
+      updateWaveTimer();
+      updateReload();
+      if (mouseDownLMB || touchShooting) {
+        const w = getCurrentWeapon();
+        if (w && w.automatic) shoot();
+      }
+    }
+    updateWeapon(dt);
+
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+
+    renderer.render(scene, camera);
+  }
+
+  buildMap();
+  camera.position.set((1 - HALF_W + 0.5) * TILE, 1.7, (1 - HALF_H + 0.5) * TILE);
+  applyWeaponConfig();
+  applyControlScheme();
+  openMenu();
+  animate();
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+  addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
